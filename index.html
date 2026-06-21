@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EV Charge Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@300;400;500;700&family=Archivo:wght@400;600;800;900&display=swap');
+
+  :root{
+    --bg:#0a0e14;
+    --panel:#121821;
+    --panel2:#1a222e;
+    --line:#26303d;
+    --accent:#00d4ff;
+    --accent2:#00ff95;
+    --warn:#ffb020;
+    --text:#e8eef5;
+    --muted:#7d8da0;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(0,212,255,0.08), transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(0,255,149,0.06), transparent 40%);
+    color:var(--text);
+    font-family:'Archivo',sans-serif;
+    min-height:100vh;
+    padding:24px 16px 60px;
+  }
+  .wrap{max-width:1100px;margin:0 auto}
+  header{margin-bottom:28px;border-bottom:1px solid var(--line);padding-bottom:18px;
+    display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  h1{font-size:clamp(28px,5vw,46px);font-weight:900;letter-spacing:-1.5px;line-height:0.95}
+  h1 span{color:var(--accent)}
+  .sub{font-family:'Chivo Mono',monospace;color:var(--muted);font-size:13px;margin-top:8px;letter-spacing:1px;text-transform:uppercase}
+  .langtog{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-shrink:0;font-family:'Chivo Mono',monospace}
+  .langtog button{background:var(--panel2);border:none;color:var(--muted);padding:8px 12px;font-size:13px;
+    font-weight:600;cursor:pointer;transition:.15s;font-family:inherit}
+  .langtog button.active{background:var(--accent);color:var(--bg)}
+
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:20px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:16px;font-family:'Chivo Mono',monospace}
+
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-family:'Chivo Mono',monospace}
+  .field input{
+    width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:11px 12px;font-size:18px;font-family:'Chivo Mono',monospace;font-weight:500;
+    outline:none;transition:.15s;
+  }
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,212,255,0.12)}
+  .field select{
+    width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:11px 12px;font-size:16px;font-family:'Chivo Mono',monospace;font-weight:500;
+    outline:none;transition:.15s;cursor:pointer;
+    appearance:none;-webkit-appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237d8da0' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 12px center;padding-right:36px;
+  }
+  .field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,212,255,0.12)}
+  .field select option{background:var(--panel);color:var(--text)}
+  .custom-in{margin-top:8px;animation:slidein .2s ease}
+  .custom-in.hidden{display:none}
+  @keyframes slidein{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .unit{font-size:11px;color:var(--muted)}
+
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
+  @media(max-width:520px){.stats{grid-template-columns:1fr}}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px;position:relative;overflow:hidden}
+  .stat::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+  .stat.green::before{background:var(--accent2)}
+  .stat.warn::before{background:var(--warn)}
+  .stat .k{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);font-family:'Chivo Mono',monospace}
+  .stat .v{font-size:30px;font-weight:900;margin-top:6px;letter-spacing:-1px}
+  .stat .v small{font-size:14px;font-weight:500;color:var(--muted)}
+
+  .chartbox{height:340px;position:relative}
+
+  .scrub{margin-top:18px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .scrub-read{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+  .scrub-read .rd{text-align:center}
+  .scrub-read .rd .k{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-family:'Chivo Mono',monospace}
+  .scrub-read .rd .v{font-size:22px;font-weight:900;letter-spacing:-.5px;margin-top:3px}
+  .scrub-read .rd .v small{font-size:12px;color:var(--muted);font-weight:600}
+  .scrub-read .rd.pct .v{color:var(--accent)}
+  .scrub-read .rd.add .v{color:var(--text)}
+  .scrub-read .rd.cost .v{color:var(--accent2)}
+  .slbl{font-size:11px;color:var(--muted);font-family:'Chivo Mono',monospace;letter-spacing:.5px;margin:10px 0 6px;display:flex;justify-content:space-between}
+  input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:6px;border-radius:4px;
+    background:var(--line);outline:none;margin:2px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;
+    border-radius:50%;background:var(--accent);cursor:pointer;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--accent)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);
+    cursor:pointer;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--accent)}
+
+  .analytics{margin-top:20px}
+  .arow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px dashed var(--line);font-family:'Chivo Mono',monospace}
+  .arow:last-child{border-bottom:none}
+  .arow .lbl{color:var(--muted);font-size:13px}
+  .arow .val{font-size:15px;font-weight:500}
+  .arow .val b{color:var(--accent)}
+
+  .mtable{width:100%;border-collapse:collapse;margin-top:12px;font-family:'Chivo Mono',monospace}
+  .mtable th{text-align:right;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);
+    font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .mtable th:first-child{text-align:left}
+  .mtable td{text-align:right;padding:9px 10px;font-size:14px;border-bottom:1px dashed var(--line)}
+  .mtable td:first-child{text-align:left;color:var(--muted)}
+  .mtable tr:last-child td{border-bottom:none}
+  .mtable .big{font-weight:800;font-size:16px;color:var(--accent)}
+  .mtable tr.capped td:first-child::after{content:attr(data-max);color:var(--warn);font-size:11px}
+  .mtable tr.capped{background:rgba(255,176,32,0.05)}
+
+  .note{font-family:'Chivo Mono',monospace;font-size:11px;color:var(--muted);margin-top:14px;line-height:1.6}
+
+  .tabs{display:flex;gap:6px;margin-bottom:20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .tab{background:none;border:none;color:var(--muted);font-family:'Chivo Mono',monospace;
+    font-size:13px;letter-spacing:1px;text-transform:uppercase;font-weight:500;padding:12px 18px;
+    cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:.15s;border-radius:6px 6px 0 0}
+  .tab:hover{color:var(--text);background:var(--panel2)}
+  .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+  .panel{display:none;animation:fade .25s ease}
+  .panel.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EV CHARGE <span>CALC</span></h1>
+      <div class="sub" data-i18n="sub">Charge time · cost · projection</div>
+    </div>
+    <div class="langtog">
+      <button id="lang-en" class="active" onclick="setLang('en')">EN</button>
+      <button id="lang-zh" onclick="setLang('zh')">中文</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="inputs" data-i18n="tabInputs">Inputs</button>
+    <button class="tab" data-tab="charge" data-i18n="tabCharge">Charge</button>
+    <button class="tab" data-tab="mileage" data-i18n="tabMileage">Mileage</button>
+  </div>
+
+  <!-- ===== INPUTS PANEL ===== -->
+  <div class="panel active" id="p-inputs">
+    <div class="card">
+      <h2 data-i18n="inputs">Inputs</h2>
+      <div class="field">
+        <label><span data-i18n="lblOp">Charging operator</span> <span class="unit" data-i18n="unitOp">(HK preset — sets speed + price)</span></label>
+        <select id="opSel">
+          <option value="custom" selected data-i18n="optCustomManual">Custom / manual</option>
+          <option value="3.4|50">Cornerstone GO — Fast DC (50kW · 3.4)</option>
+          <option value="2.7|20">Cornerstone GO — Medium (20kW · 2.7)</option>
+          <option value="3.0|50">Jove — DC Fast (50kW · 3.0)</option>
+          <option value="2.6|11">Jove — AC Medium (11kW · 2.6)</option>
+          <option value="3.75|70">Shell — Fast DC (70kW · 3.75)</option>
+          <option value="3.35|11">Shell — AC (11kW · 3.35)</option>
+          <option value="2.6|60">Asgard — CCS2 Fast (60kW · 2.6)</option>
+          <option value="3.0|50">Mall DC typical (50kW · 3.0)</option>
+          <option value="2.2|20">Mall AC/Medium (20kW · 2.2)</option>
+          <option value="3.3|150">AIRSIDE Super (170kW · 3.3)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblPrice">Price</span> <span class="unit" data-i18n="unitPrice">(HKD / kWh)</span></label>
+        <select id="priceSel">
+          <option value="2.0" data-i18n="prHome">Home / Slow — 2.0</option>
+          <option value="3.6" selected data-i18n="prQuick">Quick charge — 3.6</option>
+          <option value="5.0" data-i18n="prFast">Fast / Public — 5.0</option>
+          <option value="6.5" data-i18n="prRapid">Rapid DC — 6.5</option>
+          <option value="custom" data-i18n="optCustom">Custom…</option>
+        </select>
+        <input id="price" class="custom-in hidden" type="number" step="0.01" value="3.6">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblSpeed">Charging speed</span> <span class="unit">(kW)</span></label>
+        <select id="speedSel">
+          <option value="7" data-i18n="spSlow">Slow AC — 7 kW</option>
+          <option value="11" data-i18n="spHome">Home AC — 11 kW</option>
+          <option value="20" selected data-i18n="spMed">Medium — 20 kW</option>
+          <option value="50" data-i18n="spFast">Fast DC — 50 kW</option>
+          <option value="150" data-i18n="spRapid">Rapid DC — 150 kW</option>
+          <option value="custom" data-i18n="optCustom">Custom…</option>
+        </select>
+        <input id="speed" class="custom-in hidden" type="number" step="0.5" value="20">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblCurrent">Current charge</span> <span class="unit">(%)</span></label>
+        <input id="current" type="number" step="1" value="53">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblRange">Current range</span> <span class="unit" data-i18n="unitRange">(km on dash, optional)</span></label>
+        <input id="range" type="number" step="1" value="180">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblLimit">Charge limit</span> <span class="unit" data-i18n="unitLimit">(% — car stops here)</span></label>
+        <input id="limit" type="number" step="1" value="80">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblTarget">Target</span> <span class="unit" data-i18n="unitTarget">(% — optional goal, blank = none)</span></label>
+        <input id="target" type="number" step="1" value="">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblBattery">Total battery size</span> <span class="unit" data-i18n="unitBattery">(kWh usable)</span></label>
+        <input id="battery" type="number" step="0.1" value="70.2">
+      </div>
+      <div class="field">
+        <label><span data-i18n="lblWallet">Wallet / budget</span> <span class="unit" data-i18n="unitWallet">(HKD, optional)</span></label>
+        <input id="wallet" type="number" step="1" value="100">
+      </div>
+      <div class="note"><span data-i18n="notePre">Per 1% =</span> <span id="perpct">0.70</span> <span data-i18n="notePost">kWh. Adjust battery size to match your car's real usable capacity.</span></div>
+    </div>
+  </div>
+
+  <!-- ===== CHARGE PANEL ===== -->
+  <div class="panel" id="p-charge">
+      <div class="stats">
+        <div class="stat">
+          <div class="k"><span data-i18n="stTime">Time</span> <span id="lbl-goal">to limit</span></div>
+          <div class="v" id="s-time">—</div>
+        </div>
+        <div class="stat green">
+          <div class="k" data-i18n="stEnergy">Energy added</div>
+          <div class="v" id="s-kwh">—</div>
+        </div>
+        <div class="stat">
+          <div class="k"><span data-i18n="stCost">Cost</span> <span id="lbl-goal2">to limit</span></div>
+          <div class="v" id="s-cost">—</div>
+        </div>
+        <div class="stat warn">
+          <div class="k"><span data-i18n="stWallet">Wallet left</span> <span id="lbl-goal3">at limit</span></div>
+          <div class="v" id="s-budget">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="hCurve">Charge curve — % vs time & cost</h2>
+        <div class="chartbox"><canvas id="chart"></canvas></div>
+
+        <div class="scrub">
+          <div class="scrub-read">
+            <div class="rd pct"><div class="k" data-i18n="rdBattery">Battery</div><div class="v" id="rd-pct">—<small>%</small></div></div>
+            <div class="rd add"><div class="k" data-i18n="rdAdded">Added</div><div class="v" id="rd-add">—<small>%</small></div></div>
+            <div class="rd"><div class="k" data-i18n="rdTime">Time</div><div class="v" id="rd-time">—</div></div>
+            <div class="rd cost"><div class="k" data-i18n="rdCost">Cost</div><div class="v" id="rd-cost">—<small> HKD</small></div></div>
+          </div>
+          <div class="slbl"><span data-i18n="scrubTime">Scrub by time</span><span id="scrubTimeMax">—</span></div>
+          <input type="range" id="scrubTime" min="0" max="100" value="0" step="0.0166667">
+        </div>
+      </div>
+
+      <div class="card analytics">
+        <h2 data-i18n="hByTime">By charging time</h2>
+        <table class="mtable" id="t-time"></table>
+
+        <h2 style="margin-top:22px" data-i18n="hBySpend">By spend</h2>
+        <table class="mtable" id="t-cost"></table>
+
+        <div style="margin-top:20px">
+          <div class="arow"><span class="lbl" data-i18n="aRate">Charge rate</span><span class="val"><b id="a-rate">—</b> <span data-i18n="uPctHr">%/hr</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aPer1">Price per 1% added</span><span class="val"><b id="a-perpct">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aPer10">Price per 10% added</span><span class="val"><b id="a-per10">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aToLimit">Charge to limit</span><span class="val"><b id="a-tolimit">—</b></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aToLimitCost">Total cost to limit</span><span class="val"><b id="a-tolimitcost">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aPerHr">Cost per hour</span><span class="val"><b id="a-perhr">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="aToTarget">Charge to target</span><span class="val"><b id="a-full">—</b></span></div>
+        </div>
+      </div>
+  </div>
+
+  <!-- ===== MILEAGE PANEL ===== -->
+  <div class="panel" id="p-mileage">
+      <div class="stats">
+        <div class="stat">
+          <div class="k" data-i18n="mFull">Full range</div>
+          <div class="v" id="m-full">—</div>
+        </div>
+        <div class="stat green">
+          <div class="k" data-i18n="mPer1">Range per 1%</div>
+          <div class="v" id="m-per1">—</div>
+        </div>
+        <div class="stat">
+          <div class="k" data-i18n="mEff">Efficiency</div>
+          <div class="v" id="m-eff">—</div>
+        </div>
+        <div class="stat warn">
+          <div class="k" data-i18n="mPerKm">Price per km</div>
+          <div class="v" id="m-perkm">—</div>
+        </div>
+      </div>
+
+      <div class="card analytics">
+        <h2 data-i18n="hRange">Range &amp; efficiency</h2>
+        <div style="margin-top:12px">
+          <div class="arow"><span class="lbl" data-i18n="rNow">Current range / charge</span><span class="val"><b id="r-now">—</b></span></div>
+          <div class="arow"><span class="lbl" data-i18n="rFull">Full range (100%)</span><span class="val"><b id="r-full">—</b> km</span></div>
+          <div class="arow"><span class="lbl" data-i18n="rLimit">Range at limit</span><span class="val"><b id="r-limit">—</b> km</span></div>
+          <div class="arow"><span class="lbl" data-i18n="rPer1">Range per 1%</span><span class="val"><b id="r-per1">—</b> km</span></div>
+          <div class="arow"><span class="lbl" data-i18n="rEff">Efficiency</span><span class="val"><b id="r-eff">—</b> kWh/100km</span></div>
+          <div class="arow"><span class="lbl" data-i18n="rAdd">Range added to limit</span><span class="val"><b id="r-add">—</b> km</span></div>
+        </div>
+
+        <h2 style="margin-top:22px" data-i18n="hCostDist">Cost per distance</h2>
+        <div style="margin-top:12px">
+          <div class="arow"><span class="lbl" data-i18n="cPerKm">Price per km</span><span class="val"><b id="c-perkm">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="cPer100">Price per 100 km</span><span class="val"><b id="c-per100">—</b> <span data-i18n="uHKD">HKD</span></span></div>
+          <div class="arow"><span class="lbl" data-i18n="cRefill">Cost to refill (limit)</span><span class="val"><b id="c-refill">—</b></span></div>
+          <div class="arow"><span class="lbl" data-i18n="cWalletKm">Range for wallet</span><span class="val"><b id="c-walletkm">—</b> km</span></div>
+        </div>
+      </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ===== i18n =====
+let lang = 'en';
+const T = {
+  en:{
+    sub:'Charge time · cost · projection',
+    tabInputs:'Inputs', tabCharge:'Charge', tabMileage:'Mileage', inputs:'Inputs',
+    lblOp:'Charging operator', unitOp:'(HK preset — sets speed + price)', optCustomManual:'Custom / manual',
+    lblPrice:'Price', unitPrice:'(HKD / kWh)',
+    prHome:'Home / Slow — 2.0', prQuick:'Quick charge — 3.6', prFast:'Fast / Public — 5.0', prRapid:'Rapid DC — 6.5', optCustom:'Custom…',
+    lblSpeed:'Charging speed',
+    spSlow:'Slow AC — 7 kW', spHome:'Home AC — 11 kW', spMed:'Medium — 20 kW', spFast:'Fast DC — 50 kW', spRapid:'Rapid DC — 150 kW',
+    lblCurrent:'Current charge',
+    lblRange:'Current range', unitRange:'(km on dash, optional)',
+    lblLimit:'Charge limit', unitLimit:'(% — car stops here)',
+    lblTarget:'Target', unitTarget:'(% — optional goal, blank = none)',
+    lblBattery:'Total battery size', unitBattery:'(kWh usable)',
+    lblWallet:'Wallet / budget', unitWallet:'(HKD, optional)',
+    notePre:'Per 1% =', notePost:"kWh. Adjust battery size to match your car's real usable capacity.",
+    stTime:'Time', stEnergy:'Energy added', stCost:'Cost', stWallet:'Wallet left',
+    hCurve:'Charge curve — % vs time & cost',
+    rdBattery:'Battery', rdAdded:'Added', rdTime:'Time', rdCost:'Cost', scrubTime:'Scrub by time',
+    hByTime:'By charging time', hBySpend:'By spend',
+    aRate:'Charge rate', uPctHr:'%/hr', aPer1:'Price per 1% added', uHKD:'HKD', aPer10:'Price per 10% added',
+    aToLimit:'Charge to limit', aToLimitCost:'Total cost to limit', aPerHr:'Cost per hour', aToTarget:'Charge to target',
+    mFull:'Full range', mPer1:'Range per 1%', mEff:'Efficiency', mPerKm:'Price per km',
+    hRange:'Range & efficiency',
+    rNow:'Current range / charge', rFull:'Full range (100%)', rLimit:'Range at limit', rPer1:'Range per 1%', rEff:'Efficiency', rAdd:'Range added to limit',
+    hCostDist:'Cost per distance', cPerKm:'Price per km', cPer100:'Price per 100 km', cRefill:'Cost to refill (limit)', cWalletKm:'Range for wallet',
+    // dynamic
+    toLimit:'to limit', toTarget:'to target', atLimit:'at limit', atTarget:'at target', noTarget:'no target set',
+    thTime:'Time', thBattery:'Battery', thAdd:'+ %', thKwh:'kWh', thCost:'Cost', thSpend:'Spend',
+    limitLine:'limit', max:'·max', at:'@',
+    chBattery:'Battery %', chCost:'Cost (HKD)', chHours:'Hours', chCostAxis:'Cost HKD'
+  },
+  zh:{
+    sub:'充電時間 · 費用 · 預測',
+    tabInputs:'輸入', tabCharge:'充電', tabMileage:'里程', inputs:'輸入',
+    lblOp:'充電營運商', unitOp:'(香港預設 — 設定速度+價格)', optCustomManual:'自訂 / 手動',
+    lblPrice:'價格', unitPrice:'(港幣 / kWh)',
+    prHome:'家用 / 慢充 — 2.0', prQuick:'快速充電 — 3.6', prFast:'快充 / 公共 — 5.0', prRapid:'極速 DC — 6.5', optCustom:'自訂…',
+    lblSpeed:'充電速度',
+    spSlow:'慢速 AC — 7 kW', spHome:'家用 AC — 11 kW', spMed:'中速 — 20 kW', spFast:'快速 DC — 50 kW', spRapid:'極速 DC — 150 kW',
+    lblCurrent:'目前電量',
+    lblRange:'目前續航', unitRange:'(儀錶板 km，選填)',
+    lblLimit:'充電上限', unitLimit:'(% — 車輛在此停止)',
+    lblTarget:'目標', unitTarget:'(% — 選填，留空 = 無)',
+    lblBattery:'電池總容量', unitBattery:'(可用 kWh)',
+    lblWallet:'錢包 / 預算', unitWallet:'(港幣，選填)',
+    notePre:'每 1% =', notePost:'kWh。請調整電池容量以符合車輛實際可用容量。',
+    stTime:'時間', stEnergy:'已增能量', stCost:'費用', stWallet:'錢包餘額',
+    hCurve:'充電曲線 — % 對 時間及費用',
+    rdBattery:'電量', rdAdded:'已增', rdTime:'時間', rdCost:'費用', scrubTime:'依時間拖動',
+    hByTime:'依充電時間', hBySpend:'依花費',
+    aRate:'充電速率', uPctHr:'%/小時', aPer1:'每 1% 價格', uHKD:'港幣', aPer10:'每 10% 價格',
+    aToLimit:'充至上限', aToLimitCost:'充至上限總費用', aPerHr:'每小時費用', aToTarget:'充至目標',
+    mFull:'滿電續航', mPer1:'每 1% 續航', mEff:'能耗', mPerKm:'每公里價格',
+    hRange:'續航與能耗',
+    rNow:'目前續航 / 電量', rFull:'滿電續航 (100%)', rLimit:'上限續航', rPer1:'每 1% 續航', rEff:'能耗', rAdd:'充至上限增加續航',
+    hCostDist:'每距離費用', cPerKm:'每公里價格', cPer100:'每 100 公里價格', cRefill:'補滿費用 (上限)', cWalletKm:'錢包可換續航',
+    // dynamic
+    toLimit:'至上限', toTarget:'至目標', atLimit:'充至上限', atTarget:'充至目標', noTarget:'未設目標',
+    thTime:'時間', thBattery:'電量', thAdd:'+%', thKwh:'kWh', thCost:'費用', thSpend:'花費',
+    limitLine:'上限', max:'·上限', at:'@',
+    chBattery:'電量 %', chCost:'費用 (港幣)', chHours:'小時', chCostAxis:'費用 港幣'
+  }
+};
+const tr = k => (T[lang][k]!==undefined?T[lang][k]:k);
+
+function setLang(l){
+  lang=l;
+  $('lang-en').classList.toggle('active', l==='en');
+  $('lang-zh').classList.toggle('active', l==='zh');
+  document.documentElement.lang = (l==='zh'?'zh-HK':'en');
+  // apply to all static [data-i18n]
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const k=el.dataset.i18n;
+    if(T[lang][k]!==undefined) el.textContent=T[lang][k];
+  });
+  calc(); // refresh dynamic strings
+}
+
+// tab switching
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    $('p-'+t.dataset.tab).classList.add('active');
+    if(t.dataset.tab==='charge' && chart) chart.resize();
+  });
+});
+
+const ids = ['price','speed','current','range','limit','target','battery','wallet'];
+let chart;
+let curve = null;        // current curve params for scrubbing
+let markerX = null;      // vertical marker position (hours)
+
+function fmtTime(hrs){
+  const hU = lang==='zh'?'小時':'h', mU = lang==='zh'?'分':'m';
+  if(!isFinite(hrs)||hrs<=0) return '0'+mU;
+  const h=Math.floor(hrs), m=Math.round((hrs-h)*60);
+  if(h===0) return m+mU;
+  if(m===0) return h+hU;
+  return h+hU+' '+m+mU;
+}
+
+function calc(){
+  const price=+$('price').value||0;
+  const speed=+$('speed').value||0;
+  const cur=Math.max(0,Math.min(100,+$('current').value||0));
+  const limit=Math.max(0,Math.min(100,+$('limit').value||100));
+  const tgtRaw=$('target').value.trim();
+  const hasTarget = tgtRaw!=='' && !isNaN(+tgtRaw);
+  // target cannot exceed limit
+  const tgt = hasTarget ? Math.min(limit, Math.max(0,+tgtRaw)) : null;
+  const batt=+$('battery').value||0;
+  const wallet=+$('wallet').value||0;
+
+  const perPct = batt/100;
+  $('perpct').textContent = perPct.toFixed(2);
+
+  // the "goal" the top stats describe: target if set, else limit
+  const goalPct = hasTarget ? tgt : limit;
+  const goalName = hasTarget ? tr('toTarget') : tr('toLimit');
+  $('lbl-goal').textContent = goalName;
+  $('lbl-goal2').textContent = goalName;
+  $('lbl-goal3').textContent = hasTarget ? tr('atTarget') : tr('atLimit');
+
+  const pctToGoal = Math.max(0, goalPct-cur);
+  const kwhToGoal = pctToGoal*perPct;
+  const hrsToGoal = speed>0 ? kwhToGoal/speed : 0;
+  const costToGoal = kwhToGoal*price;
+
+  // stats
+  $('s-time').innerHTML = fmtTime(hrsToGoal);
+  $('s-kwh').innerHTML = kwhToGoal.toFixed(1)+' <small>kWh</small>';
+  $('s-cost').innerHTML = costToGoal.toFixed(1)+' <small>HKD</small>';
+  $('s-budget').innerHTML = (wallet-costToGoal).toFixed(1)+' <small>HKD</small>';
+
+  // charge-to-limit figures (always shown in summary)
+  const pctToLimit=Math.max(0,limit-cur), kwhToLimit=pctToLimit*perPct;
+  const hrsToLimit=speed>0?kwhToLimit/speed:0, costToLimit=kwhToLimit*price;
+
+  // analytics
+  const ratePctHr = speed>0 ? speed/perPct : 0;
+  $('a-rate').textContent = ratePctHr.toFixed(1);
+  $('a-perpct').textContent = (perPct*price).toFixed(2);
+  $('a-per10').textContent = (perPct*10*price).toFixed(1);
+  $('a-perhr').textContent = (speed*price).toFixed(1);
+  $('a-tolimit').textContent = limit+'% · '+fmtTime(hrsToLimit)+' · '+costToLimit.toFixed(0)+' '+tr('uHKD');
+  $('a-tolimitcost').textContent = costToLimit.toFixed(1);
+  $('a-full').textContent = hasTarget
+    ? tgt+'% · '+fmtTime(hrsToGoal)+' · '+costToGoal.toFixed(0)+' '+tr('uHKD')
+    : tr('noTarget');
+
+  // estimates never go past the LIMIT (the car's hard stop)
+  const maxAddPct = Math.max(0, limit-cur);
+
+  // ===== BY TIME table =====
+  const timeMarks=[0.5,1,1.5,2,3,4]; // hours
+  let th='<tr><th>'+tr('thTime')+'</th><th>'+tr('thBattery')+'</th><th>'+tr('thAdd')+'</th><th>'+tr('thKwh')+'</th><th>'+tr('thCost')+'</th></tr>';
+  timeMarks.forEach(hr=>{
+    let kwh=speed*hr, addPct=kwh/perPct, capped=false;
+    if(addPct>maxAddPct){addPct=maxAddPct; kwh=addPct*perPct; capped=true;}
+    const endPct=Math.min(100,cur+addPct), cost=kwh*price;
+    th+=`<tr class="${capped?'capped':''}"><td${capped?' data-max=" '+tr('max')+'"':''}>${fmtTime(hr)}</td>`+
+      `<td class="big">${endPct.toFixed(0)}%</td>`+
+      `<td>+${addPct.toFixed(0)}%</td>`+
+      `<td>${kwh.toFixed(1)}</td>`+
+      `<td>${cost.toFixed(0)}</td></tr>`;
+  });
+  $('t-time').innerHTML=th;
+
+  // ===== BY SPEND table =====
+  const costMarks=[50,100,150,200,300];
+  let ch='<tr><th>'+tr('thSpend')+'</th><th>'+tr('thBattery')+'</th><th>'+tr('thAdd')+'</th><th>'+tr('thKwh')+'</th><th>'+tr('thTime')+'</th></tr>';
+  costMarks.forEach(hkd=>{
+    let kwh=price>0?hkd/price:0, addPct=kwh/perPct, capped=false, spend=hkd;
+    if(addPct>maxAddPct){addPct=maxAddPct; kwh=addPct*perPct; spend=kwh*price; capped=true;}
+    const endPct=Math.min(100,cur+addPct), t=speed>0?kwh/speed:0;
+    ch+=`<tr class="${capped?'capped':''}"><td${capped?' data-max=" '+tr('max')+'"':''}>${capped?spend.toFixed(0):hkd}</td>`+
+      `<td class="big">${endPct.toFixed(0)}%</td>`+
+      `<td>+${addPct.toFixed(0)}%</td>`+
+      `<td>${kwh.toFixed(1)}</td>`+
+      `<td>${fmtTime(t)}</td></tr>`;
+  });
+  $('t-cost').innerHTML=ch;
+
+  // ===== RANGE, EFFICIENCY & COST PER DISTANCE =====
+  const rangeNow = +$('range').value||0;
+  if(rangeNow>0 && cur>0){
+    const kmPer1 = rangeNow/cur;          // km per 1% at current reading
+    const fullRange = kmPer1*100;
+    const limitRange = kmPer1*limit;
+    const addRange = kmPer1*Math.max(0,limit-cur);
+    const effKwh100 = (perPct/kmPer1)*100; // kWh per 100km
+    const pricePerKm = (price*perPct)/kmPer1; // HKD per km
+    // range & efficiency rows
+    $('r-now').textContent = rangeNow.toFixed(0)+' km '+tr('at')+' '+cur+'%';
+    $('r-full').textContent = fullRange.toFixed(0);
+    $('r-limit').textContent = limitRange.toFixed(0);
+    $('r-per1').textContent = kmPer1.toFixed(1);
+    $('r-eff').textContent = isFinite(effKwh100)?effKwh100.toFixed(1):'—';
+    $('r-add').textContent = '+'+addRange.toFixed(0);
+    // cost per distance rows
+    $('c-perkm').textContent = pricePerKm.toFixed(2);
+    $('c-per100').textContent = (pricePerKm*100).toFixed(1);
+    $('c-refill').textContent = '+'+addRange.toFixed(0)+' km · '+costToLimit.toFixed(0)+' '+tr('uHKD');
+    $('c-walletkm').textContent = pricePerKm>0?(wallet/pricePerKm).toFixed(0):'—';
+    // mileage stat cards
+    $('m-full').innerHTML = fullRange.toFixed(0)+' <small>km</small>';
+    $('m-per1').innerHTML = kmPer1.toFixed(1)+' <small>km</small>';
+    $('m-eff').innerHTML = (isFinite(effKwh100)?effKwh100.toFixed(1):'—')+' <small>kWh/100</small>';
+    $('m-perkm').innerHTML = pricePerKm.toFixed(2)+' <small>HKD</small>';
+  }else{
+    ['r-now','r-full','r-limit','r-per1','r-eff','r-add','c-perkm','c-per100','c-refill','c-walletkm'].forEach(i=>$(i).textContent='—');
+    ['m-full','m-per1','m-eff','m-perkm'].forEach(i=>$(i).textContent='—');
+  }
+
+  // chart data: from current up to 100%
+  const pctData=[], costData=[];
+  const endP = 100;
+  for(let p=Math.floor(cur); p<=endP; p++){
+    const dp=p-cur, kwh=dp*perPct, t=speed>0?kwh/speed:0, c=kwh*price;
+    pctData.push({x:t,y:p});
+    costData.push({x:t,y:c});
+  }
+  drawChart(pctData, costData, hrsToGoal, goalPct, costToGoal);
+
+  // full-charge (to 100%) figures for slider ranges
+  const pctTo100=Math.max(0,100-cur), kwhTo100=pctTo100*perPct;
+  const hrsTo100=speed>0?kwhTo100/speed:0, costTo100=kwhTo100*price;
+
+  // store curve params for sliders (limit kept for the marker line)
+  curve = {cur, limit, perPct, price, speed,
+    maxHrs: hrsTo100, maxCost: costTo100, maxPct: 100,
+    limitHrs: hrsToLimit};
+  // configure sliders — full range to 100%
+  $('scrubTime').max = Math.max(0.1, curve.maxHrs).toFixed(4);
+  $('scrubTimeMax').textContent = '0 — '+fmtTime(curve.maxHrs);
+  // keep current slider position if within range, else snap to max
+  if(+$('scrubTime').value>+$('scrubTime').max || +$('scrubTime').value===0)
+    $('scrubTime').value=$('scrubTime').max;
+  scrubFromTime(+$('scrubTime').value);
+}
+
+function drawChart(pctData, costData, tgtHr, tgtPct, tgtCost){
+  const ctx=$('chart');
+  if(chart) chart.destroy();
+  chart=new Chart(ctx,{
+    type:'line',
+    data:{datasets:[
+      {label:tr('chBattery'),data:pctData,yAxisID:'y',borderColor:'#00d4ff',
+        backgroundColor:'rgba(0,212,255,0.08)',fill:true,tension:.25,pointRadius:0,borderWidth:3},
+      {label:tr('chCost'),data:costData,yAxisID:'y1',borderColor:'#00ff95',
+        backgroundColor:'transparent',fill:false,tension:.25,pointRadius:0,borderWidth:2,borderDash:[5,4]}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      animation:false,
+      events:[],  // disable hover/touch interaction — use sliders instead
+      plugins:{
+        legend:{labels:{color:'#e8eef5',font:{family:'Chivo Mono',size:12},usePointStyle:true}},
+        tooltip:{enabled:false}
+      },
+      scales:{
+        x:{type:'linear',title:{display:true,text:tr('chHours'),color:'#7d8da0',font:{family:'Chivo Mono'}},
+          ticks:{color:'#7d8da0',font:{family:'Chivo Mono'}},grid:{color:'#1a222e'}},
+        y:{type:'linear',position:'left',min:0,max:100,
+          title:{display:true,text:tr('chBattery'),color:'#00d4ff',font:{family:'Chivo Mono'}},
+          ticks:{color:'#00d4ff',font:{family:'Chivo Mono'}},grid:{color:'#1a222e'}},
+        y1:{type:'linear',position:'right',
+          title:{display:true,text:tr('chCostAxis'),color:'#00ff95',font:{family:'Chivo Mono'}},
+          ticks:{color:'#00ff95',font:{family:'Chivo Mono'}},grid:{drawOnChartArea:false}}
+      }
+    },
+    plugins:[markerPlugin]
+  });
+}
+
+// vertical marker line (scrub) + charge-limit line
+const markerPlugin = {
+  id:'marker',
+  afterDraw(c){
+    const xs=c.scales.x, ctx=c.ctx;
+    const top=c.chartArea.top, bot=c.chartArea.bottom;
+
+    // charge-limit line (orange)
+    if(curve && curve.limitHrs>=xs.min && curve.limitHrs<=xs.max){
+      const lpx=xs.getPixelForValue(curve.limitHrs);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(lpx,top); ctx.lineTo(lpx,bot);
+      ctx.lineWidth=2; ctx.strokeStyle='#ffb020';
+      ctx.setLineDash([6,3]); ctx.stroke();
+      // label
+      ctx.setLineDash([]);
+      ctx.fillStyle='#ffb020';
+      ctx.font='600 11px "Chivo Mono", monospace';
+      ctx.textAlign = lpx>(c.chartArea.left+c.chartArea.right)/2 ? 'right':'left';
+      const tx = ctx.textAlign==='right' ? lpx-5 : lpx+5;
+      ctx.fillText(tr('limitLine')+' '+curve.limit+'%', tx, top+12);
+      ctx.restore();
+    }
+
+    // scrub marker (white)
+    if(markerX!=null && markerX>=xs.min && markerX<=xs.max){
+      const px=xs.getPixelForValue(markerX);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(px,top); ctx.lineTo(px,bot);
+      ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,0.55)';
+      ctx.setLineDash([4,4]); ctx.stroke();
+      ctx.restore();
+    }
+  }
+};
+
+// update readout + marker from a time (hours)
+function scrubFromTime(hrs){
+  if(!curve) return;
+  hrs=Math.min(hrs, curve.maxHrs);
+  const addPct = curve.speed>0 ? (curve.speed*hrs)/curve.perPct : 0;
+  const pct = Math.min(100, curve.cur+addPct);
+  const shownAdd = pct - curve.cur;
+  const cost = curve.speed*hrs*curve.price;
+  $('rd-pct').innerHTML = pct.toFixed(0)+'<small>%</small>';
+  $('rd-add').innerHTML = '+'+shownAdd.toFixed(0)+'<small>%</small>';
+  $('rd-time').textContent = fmtTime(hrs);
+  $('rd-cost').innerHTML = cost.toFixed(0)+'<small> '+tr('uHKD')+'</small>';
+  markerX = hrs;
+  if(chart) chart.draw();
+}
+
+ids.forEach(id=>$(id).addEventListener('input',calc));
+
+// set a value into a select+custom-input pair:
+// if the value matches a preset option use it, else switch to custom and reveal input
+function setPair(selId, inputId, val){
+  const sel=$(selId), inp=$(inputId);
+  const v=(+val).toString();
+  const match=[...sel.options].find(o=>o.value!=='custom' && (+o.value).toString()===v);
+  if(match){
+    sel.value=match.value;
+    inp.classList.add('hidden');
+    inp.value=match.value;
+  }else{
+    sel.value='custom';
+    inp.classList.remove('hidden');
+    inp.value=val;
+  }
+}
+
+// preset dropdown ↔ custom input sync
+function bindPreset(selId, inputId){
+  const sel=$(selId), inp=$(inputId);
+  sel.addEventListener('change',()=>{
+    if(sel.value==='custom'){
+      inp.classList.remove('hidden');
+      inp.focus();
+    }else{
+      inp.classList.add('hidden');
+      inp.value=sel.value;
+    }
+    $('opSel').value='custom';   // manual price/speed choice clears operator
+    calc();
+  });
+}
+bindPreset('priceSel','price');
+bindPreset('speedSel','speed');
+
+// manual typing in the custom price/speed boxes also clears the operator
+['price','speed'].forEach(id=>$(id).addEventListener('input',()=>{$('opSel').value='custom';}));
+
+// operator preset → sets BOTH price and speed
+$('opSel').addEventListener('change',()=>{
+  const v=$('opSel').value;
+  if(v==='custom'){calc();return;}
+  const [price,speed]=v.split('|');
+  setPair('priceSel','price',price);
+  setPair('speedSel','speed',speed);
+  calc();
+});
+
+// scrubber slider
+$('scrubTime').addEventListener('input',e=>scrubFromTime(+e.target.value));
+
+calc();
+</script>
+</body>
+</html>
